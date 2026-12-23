@@ -45,6 +45,23 @@ var detailsInput = document.getElementById("project-details");
 var projectTypeSelect = customSelects[0];
 var budgetSelect = customSelects[1];
 
+var header = document.getElementById("header");
+var navLinks = header.querySelectorAll(".nav-links a");
+var filterButtons = document.querySelectorAll(".portfolio-filter");
+var portfolioItems = document.querySelectorAll(".portfolio-item");
+var carousel = document.getElementById("testimonials-carousel");
+var testimonialCards = document.querySelectorAll(".testimonial-card");
+var nextTestimonialBtn = document.getElementById("next-testimonial");
+var prevTestimonialBtn = document.getElementById("prev-testimonial");
+var indicatorsBox = document.querySelector(".carousel-indicator").parentElement;
+var scrollTopBtn = document.getElementById("scroll-to-top");
+
+var activeFilterClasses = ["active", "bg-linear-to-r", "from-primary", "to-secondary", "text-white", "hover:shadow-lg", "hover:shadow-primary/50"];
+var idleFilterClasses = ["bg-white", "dark:bg-slate-800", "text-slate-600", "dark:text-slate-300", "hover:bg-slate-100", "dark:hover:bg-slate-700", "border", "border-slate-300", "dark:border-slate-700"];
+
+var filterRun = 0;
+var testimonialIndex = 0;
+
 var currentTheme = localStorage.getItem("themeColor") || "purple";
 var currentFont = localStorage.getItem("font") || "tajawal";
 var currentMode = localStorage.getItem("mode") || "dark";
@@ -332,6 +349,168 @@ function sendMessage(e) {
   contactForm.reset();
 }
 
+function addNavStyles() {
+  var style = document.createElement("style");
+  style.textContent = `
+    #header .nav-links a { position: relative; padding-bottom: 6px; }
+    #header .nav-links a::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      width: 100%;
+      height: 2px;
+      border-radius: 2px;
+      background: linear-gradient(to right, var(--color-primary), var(--color-secondary));
+      transform: scaleX(0);
+      transform-origin: right;
+      transition: transform 0.4s cubic-bezier(0.65, 0, 0.35, 1);
+    }
+    #header .nav-links a:hover::after,
+    #header .nav-links a.nav-active::after {
+      transform: scaleX(1);
+      transform-origin: left;
+    }
+    #header .nav-links a.nav-active { color: var(--color-primary); }
+  `;
+  document.head.appendChild(style);
+}
+
+function updateActiveLink() {
+  var line = header.offsetHeight + 120;
+  var current = 0;
+
+  for (var i = 0; i < navLinks.length; i++) {
+    var section = document.querySelector(navLinks[i].getAttribute("href"));
+    if (section.getBoundingClientRect().top <= line) {
+      current = i;
+    }
+  }
+
+  if (window.innerHeight + window.scrollY >= html.scrollHeight - 5) {
+    current = navLinks.length - 1;
+  }
+
+  for (var j = 0; j < navLinks.length; j++) {
+    var isActive = j === current;
+    navLinks[j].classList.toggle("nav-active", isActive);
+    if (isActive) {
+      navLinks[j].setAttribute("aria-current", "true");
+    } else {
+      navLinks[j].removeAttribute("aria-current");
+    }
+  }
+}
+
+function toggleScrollTopButton() {
+  var isVisible = window.scrollY > 400;
+  scrollTopBtn.style.opacity = isVisible ? "1" : "";
+  scrollTopBtn.style.visibility = isVisible ? "visible" : "";
+}
+
+function handleScroll() {
+  updateActiveLink();
+  toggleScrollTopButton();
+}
+
+function setActiveFilter(button) {
+  filterButtons.forEach(function (other) {
+    var isActive = other === button;
+    activeFilterClasses.forEach(function (name) {
+      other.classList.toggle(name, isActive);
+    });
+    idleFilterClasses.forEach(function (name) {
+      other.classList.toggle(name, !isActive);
+    });
+    other.setAttribute("aria-pressed", isActive);
+  });
+}
+
+function showProjects(category) {
+  var order = 0;
+
+  portfolioItems.forEach(function (item) {
+    var isMatch = category === "all" || item.dataset.category.split(" ").includes(category);
+
+    item.getAnimations().forEach(function (animation) {
+      animation.cancel();
+    });
+    item.style.display = isMatch ? "" : "none";
+
+    if (isMatch) {
+      item.animate(
+        [
+          { opacity: 0, transform: "translateY(30px) scale(0.95)" },
+          { opacity: 1, transform: "translateY(0) scale(1)" },
+        ],
+        { duration: 400, delay: order++ * 70, easing: "ease-out", fill: "backwards" }
+      );
+    }
+  });
+}
+
+function filterProjects(category) {
+  var run = ++filterRun;
+  var fades = [];
+
+  portfolioItems.forEach(function (item) {
+    if (item.style.display !== "none") {
+      var fade = item.animate(
+        [
+          { opacity: 1, transform: "scale(1)" },
+          { opacity: 0, transform: "scale(0.9)" },
+        ],
+        { duration: 200, easing: "ease-in", fill: "forwards" }
+      );
+      fades.push(fade.finished.catch(function () {}));
+    }
+  });
+
+  Promise.all(fades).then(function () {
+    if (run === filterRun) {
+      showProjects(category);
+    }
+  });
+}
+
+function getVisibleCount() {
+  return Math.round(carousel.parentElement.clientWidth / testimonialCards[0].offsetWidth) || 1;
+}
+
+function getMaxIndex() {
+  return Math.max(testimonialCards.length - getVisibleCount(), 0);
+}
+
+function updateCarousel() {
+  carousel.style.transform = "translateX(" + testimonialIndex * testimonialCards[0].offsetWidth + "px)";
+
+  var indicators = indicatorsBox.querySelectorAll(".carousel-indicator");
+  for (var i = 0; i < indicators.length; i++) {
+    var isActive = i === testimonialIndex;
+    indicators[i].classList.toggle("bg-accent", isActive);
+    indicators[i].classList.toggle("dark:bg-slate-600", !isActive);
+    indicators[i].setAttribute("aria-selected", isActive);
+  }
+}
+
+function goToTestimonial(index) {
+  var total = getMaxIndex() + 1;
+  testimonialIndex = (index + total) % total;
+  updateCarousel();
+}
+
+function displayIndicators() {
+  var cartona = "";
+
+  for (var i = 0; i <= getMaxIndex(); i++) {
+    cartona += `<button type="button" role="tab" data-index="${i}" aria-label="التوصية ${i + 1}" class="carousel-indicator w-3 h-3 rounded-full bg-slate-400 dark:bg-slate-600 transition-all duration-300 hover:scale-125 cursor-pointer"></button>`;
+  }
+
+  indicatorsBox.innerHTML = cartona;
+  testimonialIndex = Math.min(testimonialIndex, getMaxIndex());
+  updateCarousel();
+}
+
 displayColors();
 applyTheme(currentTheme);
 applyFont(currentFont);
@@ -390,3 +569,45 @@ document.addEventListener("keydown", function (e) {
     closeSettings();
   }
 });
+
+addNavStyles();
+html.style.scrollBehavior = "smooth";
+navLinks.forEach(function (link) {
+  document.querySelector(link.getAttribute("href")).style.scrollMarginTop = header.offsetHeight + "px";
+});
+
+filterButtons.forEach(function (button) {
+  button.addEventListener("click", function () {
+    if (button.getAttribute("aria-pressed") === "true") return;
+    setActiveFilter(button);
+    filterProjects(button.dataset.filter);
+  });
+});
+
+nextTestimonialBtn.addEventListener("click", function () {
+  goToTestimonial(testimonialIndex + 1);
+});
+
+prevTestimonialBtn.addEventListener("click", function () {
+  goToTestimonial(testimonialIndex - 1);
+});
+
+indicatorsBox.addEventListener("click", function (e) {
+  var indicator = e.target.closest(".carousel-indicator");
+  if (indicator) {
+    goToTestimonial(+(indicator.dataset.index));
+  }
+});
+
+scrollTopBtn.addEventListener("click", function () {
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
+
+window.addEventListener("scroll", handleScroll, { passive: true });
+window.addEventListener("resize", function () {
+  displayIndicators();
+  handleScroll();
+});
+
+displayIndicators();
+handleScroll();
